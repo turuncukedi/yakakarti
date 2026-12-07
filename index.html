@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kimlik Kartı Baskı Hazırlayıcı</title>
+<style>
+  :root {
+    --bg: #f3f4f6; --panel: #ffffff; --text: #1f2328; --muted: #6b7280;
+    --border: #d9dce1; --accent: #2563eb; --accent-text: #ffffff; --error: #c62828;
+    --canvas-bg: #e2e5ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --panel: #1f2228; --text: #e6e8eb; --muted: #9aa1ab;
+      --border: #33373e; --accent: #4f8cff; --accent-text: #ffffff; --error: #ff6b6b;
+      --canvas-bg: #2a2e35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 14px; padding: 10px 12px 12px; }
+  legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: var(--muted); }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  select, input[type=number] {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  }
+  select { width: 100%; }
+  input[type=number] { width: 72px; }
+  .radios { display: flex; gap: 6px 10px; flex-wrap: wrap; }
+  .radios label { gap: 5px; margin: 4px 0; }
+  .btn {
+    display: block; width: 100%; font: inherit; font-weight: 600; text-align: center;
+    padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); cursor: pointer; margin-bottom: 8px;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .row3 .btn { margin: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin: -2px 0 10px; }
+
+  /* kart listesi */
+  #cards { display: flex; flex-direction: column; gap: 8px; }
+  #cards:empty { display: none; }
+  .card { border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--bg); }
+  .card.err { border-color: var(--error); }
+  .card-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .card-top b { flex: 1; }
+  .card-top label { margin: 0; gap: 4px; }
+  .card-top input { width: 54px; padding: 2px 6px; }
+  .faces { display: flex; gap: 8px; margin-top: 6px; }
+  .face { flex: 0 0 calc(50% - 4px); position: relative; text-align: center; font-size: 12px; color: var(--muted); }
+  .face canvas, .face .empty {
+    display: block; width: 100%; aspect-ratio: 85.6 / 53.98; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--panel);
+  }
+  .face .empty {
+    display: flex; align-items: center; justify-content: center; padding: 4px; cursor: pointer;
+    border-style: dashed; font-size: 12px; line-height: 1.25;
+  }
+  .face.over canvas, .face.over .empty { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .face .tools { position: absolute; top: 3px; right: 3px; display: flex; gap: 3px; }
+  .ibtn {
+    width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+    background: rgba(0,0,0,.6); color: #fff; font: 14px/24px system-ui, sans-serif; text-align: center;
+  }
+  .ibtn:hover { background: rgba(0,0,0,.8); }
+  .ibtn.del:hover { background: #c62828; }
+  .card-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .link { background: none; border: 0; padding: 0; color: var(--accent); font: 12px system-ui, sans-serif; cursor: pointer; }
+
+  .preview {
+    background: var(--canvas-bg); border-radius: 10px; min-height: 420px; position: relative;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  #pages { display: none; gap: 16px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  #pages figure { margin: 0; text-align: center; }
+  #pages figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .sheet { position: relative; display: inline-block; line-height: 0; }
+  .sheet canvas { max-width: 100%; max-height: 72vh; box-shadow: 0 2px 10px rgba(0,0,0,.25); background: #fff; display: block; }
+  #pages.two .sheet canvas { max-height: 62vh; }
+  #pages.two figure { flex: 1 1 260px; max-width: 48%; }
+  .slot { position: absolute; }
+  .slot .ibtn { position: absolute; top: 4px; right: 4px; opacity: 0; transition: opacity .12s; }
+  .slot:hover .ibtn, .slot .ibtn:focus { opacity: 1; }
+  @media (hover: none) { .slot .ibtn { opacity: .85; } }
+  .slot.movable { cursor: grab; touch-action: none; border-radius: 4px; }
+  .slot.dragsrc { outline: 2px dashed var(--accent); background: rgba(37,99,235,.12); }
+  .slot.droptgt { outline: 3px solid var(--accent); background: rgba(37,99,235,.22); }
+  body.slotdrag, body.slotdrag * { cursor: grabbing !important; user-select: none; }
+  .ghost { position: fixed; z-index: 20; pointer-events: none; opacity: .85; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  #msg { color: var(--muted); text-align: center; max-width: 380px; }
+  #msg.error { color: var(--error); }
+  #dropOverlay {
+    display: none; position: fixed; inset: 0; z-index: 10; background: rgba(37,99,235,.12);
+    border: 3px dashed var(--accent); align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 600; color: var(--accent); pointer-events: none;
+  }
+  body.dragging #dropOverlay { display: flex; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<div id="dropOverlay">Görselleri bırakın</div>
+<div class="wrap">
+  <h1>Kimlik Kartı Baskı Hazırlayıcı</h1>
+  <p class="sub">Kimlik / ehliyet / kart görüntülerini gerçek kart ölçüsünde (ID-1, 85,6 × 53,98 mm) seçtiğiniz kağıda yerleştirir, gerçek ölçülü PDF / JPG / PNG olarak indirir. Görüntüler hiçbir yere yüklenmez, tarayıcınızda işlenir.</p>
+
+  <div class="layout">
+    <div class="panel">
+      <label class="btn primary" for="fileAdd" style="justify-content:center">📷 Görsel ekle…</label>
+      <input type="file" id="fileAdd" accept="image/*" multiple>
+      <input type="file" id="fileOne" accept="image/*">
+      <div class="hint">ya da görselleri sayfaya sürükleyip bırakın</div>
+      <div id="dropMsg" class="hint" style="color:var(--error)"></div>
+
+      <div id="cards"></div>
+      <p class="note" id="addNote" style="margin-top:8px"></p>
+
+      <fieldset>
+        <legend>Yerleşim</legend>
+        <select id="mode">
+          <option value="stack">Ön + arka alt alta</option>
+          <option value="side">Ön + arka yan yana</option>
+          <option value="single">Yalnız ön yüz (her görsel ayrı kart)</option>
+          <option value="duplex">Çift taraflı baskı (ön 1. sayfa, arka 2. sayfa)</option>
+        </select>
+        <label id="foldWrap"><input type="checkbox" id="fold"> Katlanacak şekilde birleşik</label>
+        <div id="edgeWrap" style="display:none">
+          <div class="muted">Yazıcı sayfayı çevirme kenarı</div>
+          <div class="radios">
+            <label><input type="radio" name="edge" value="long" checked> Uzun kenar</label>
+            <label><input type="radio" name="edge" value="short"> Kısa kenar</label>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kağıt</legend>
+        <select id="paper"></select>
+        <div class="muted" style="margin-top:8px">Sayfa yönü</div>
+        <div class="radios">
+          <label><input type="radio" name="orient" value="auto" checked> Otomatik</label>
+          <label><input type="radio" name="orient" value="portrait"> Dikey</label>
+          <label><input type="radio" name="orient" value="landscape"> Yatay</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Seçenekler</legend>
+        <div id="totalInfo" class="muted" style="margin-bottom:4px"></div>
+        <button class="btn" id="fillBtn" style="padding:6px 10px;font-weight:500;font-size:14px" disabled>Sayfayı son kartla doldur</button>
+        <label>Aradaki boşluk (mm): <input type="number" id="gap" min="0" max="20" step="0.5" value="3"></label>
+        <label style="display:block">Oran farklıysa:
+          <select id="fit" style="margin-top:4px">
+            <option value="crop">Ortadan kırp (kartı doldur)</option>
+            <option value="fit">Sığdır (beyaz kenar kalabilir)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="round" checked> Yuvarlak köşe (3,18 mm)</label>
+        <label><input type="checkbox" id="cutLines" checked> İnce kesim çizgisi</label>
+        <label><input type="checkbox" id="midLines"> Aralara koyu kesim çizgisi</label>
+      </fieldset>
+
+      <div class="muted" style="margin-bottom:6px">İndir:</div>
+      <div class="row3">
+        <button class="btn primary" id="dlPdf" disabled>PDF</button>
+        <button class="btn" id="dlJpg" disabled>JPG</button>
+        <button class="btn" id="dlPng" disabled>PNG</button>
+      </div>
+
+      <p class="note">Basarken ölçeği <b>%100 / Gerçek boyut</b> seçin, “Sayfaya sığdır” kapalı olsun. Yazıcıda da aynı kağıt boyutunu seçin. PDF önerilir.</p>
+      <p class="note" id="modeNote"></p>
+    </div>
+
+    <div class="preview">
+      <div id="pages"></div>
+      <div id="msg">Önizleme için görsel ekleyin ya da buraya sürükleyin</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const DPI = 300;
+  const CARD_MM = [85.6, 53.98];     // ISO/IEC 7810 ID-1
+  const RADIUS_MM = 3.18;
+  const PAPERS = [
+    { id: "A4",    name: "A4 (21 x 29,7 cm)",   mm: [210, 297] },
+    { id: "A5",    name: "A5 (14,8 x 21 cm)",   mm: [148, 210] },
+    { id: "A6",    name: "A6 (10,5 x 14,8 cm)", mm: [105, 148] },
+    { id: "13x18", name: "13 x 18 cm",          mm: [130, 180] },
+    { id: "10x15", name: "10 x 15 cm",          mm: [100, 150] },
+  ];
+  const MODE_NOTES = {
+    stack: "Ön yüz üstte, arka yüz altta. “Katlanacak şekilde” seçilirse ikisi arada boşluksuz birleşir ve arka yüz ters basılır; kesip ortadaki kesikli çizgiden katlayınca iki yüz de doğru yönde olur.",
+    side: "Ön yüz solda, arka yüz sağda. “Katlanacak şekilde” seçilirse ikisi arada boşluksuz birleşir; kesip ortadaki kesikli çizgiden katlayın.",
+    single: "Her görsel ayrı bir kart olarak basılır; farklı görselleri aynı kağıda koyabilirsiniz.",
+    duplex: "1. sayfa ön yüzleri, 2. sayfa arka yüzleri içerir; yazıcıda çift taraflı baskıyı açın. Kesim çizgileri yalnız ön sayfada çizilir. Yazıcılar arasında birkaç mm kayma olabilir; önce düz kağıtla deneyin.",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const mm2px = (mm) => Math.round(mm / 25.4 * DPI);
+  const CW = mm2px(CARD_MM[0]), CH = mm2px(CARD_MM[1]);
+
+  const paperSel = $("paper");
+  PAPERS.forEach((p, i) => paperSel.add(new Option(p.name, i)));
+
+  // Kart listesi: her kart = ön yüz + (isteğe bağlı) arka yüz + adet
+  // yüz (side) = { bmp, name, rot, cache, cacheRot }
+  let cards = [];
+  let sheets = [];          // [{ page, slots }]
+  let order = [];           // sayfadaki sıra: her konum için bir kart (sürükleyerek değiştirilebilir)
+
+  // Sırayı kart listesi ve adetlerle eşitle: silinenleri çıkar, fazlaları sondan at, yeni adetleri ekle
+  function syncOrder() {
+    order = order.filter(c => cards.includes(c));
+    for (const c of cards) {
+      let n = order.filter(o => o === c).length;
+      while (n > Math.max(0, c.copies)) { order.splice(order.lastIndexOf(c), 1); n--; }
+      while (n < c.copies) { const i = order.lastIndexOf(c); order.splice(i < 0 ? order.length : i + 1, 0, c); n++; }
+    }
+  }
+  const isPairMode = () => $("mode").value !== "single";
+
+  // ---------- görüntü hazırlama ----------
+  function oriented(s) {
+    if (!s.rot) return s.bmp;
+    if (s.cache && s.cacheRot === s.rot) return s.cache;
+    const sw = s.bmp.width, sh = s.bmp.height, odd = s.rot % 180 !== 0;
+    const c = document.createElement("canvas");
+    c.width = odd ? sh : sw; c.height = odd ? sw : sh;
+    const g = c.getContext("2d");
+    g.translate(c.width / 2, c.height / 2); g.rotate(s.rot * Math.PI / 180);
+    g.drawImage(s.bmp, -sw / 2, -sh / 2);
+    s.cache = c; s.cacheRot = s.rot;
+    return c;
+  }
+
+  function cropRect(w, h, t) {   // oran t değilse ortadan kırp
+    if (Math.abs(w / h - t) < 0.005) return [0, 0, w, h];
+    if (w / h > t) { const nw = Math.round(h * t); return [Math.floor((w - nw) / 2), 0, nw, h]; }
+    const nh = Math.round(w / t); return [0, Math.floor((h - nh) / 2), w, nh];
+  }
+
+  function drawCard(g, img, x, y, w, h, fit, flip180) {
+    g.save();
+    if (flip180) { g.translate(x + w, y + h); g.rotate(Math.PI); g.translate(-x, -y); }
+    g.fillStyle = "#fff"; g.fillRect(x, y, w, h);
+    g.imageSmoothingQuality = "high";
+    if (fit === "crop") {
+      const [sx, sy, sw, sh] = cropRect(img.width, img.height, w / h);
+      g.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    } else {
+      const k = Math.min(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k;
+      g.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+    g.restore();
+  }
+
+  function rrect(g, x, y, w, h, r) {
+    if (!r) { g.rect(x, y, w, h); return; }
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+
+  // Bir "birim": tek kart ya da ön+arka çifti. Kesim şekilleri ve katlama çizgisi birim koordinatlarında.
+  function buildUnit(kind, s, gapPx, card) {
+    const pg = s.fold ? 0 : gapPx;
+    let W, H, faces, cuts, fold = null;
+    if (kind === "side") {
+      W = 2 * CW + pg; H = CH;
+      faces = [[card.front, 0, 0, false], [card.back, CW + pg, 0, false]];
+      if (s.fold) { cuts = [[0, 0, W, H]]; fold = [CW, 0, CW, H]; }
+      else cuts = [[0, 0, CW, CH], [CW + pg, 0, CW, CH]];
+    } else if (kind === "stack") {
+      W = CW; H = 2 * CH + pg;
+      faces = [[card.front, 0, 0, false], [card.back, 0, CH + pg, s.fold]];   // katlamada arka yüz ters
+      if (s.fold) { cuts = [[0, 0, W, H]]; fold = [0, CH, W, CH]; }
+      else cuts = [[0, 0, CW, CH], [0, CH + pg, CW, CH]];
+    } else {   // tek kart: "front" ya da "back"
+      W = CW; H = CH;
+      faces = [[kind === "back" ? card.back : card.front, 0, 0, false]];
+      cuts = [[0, 0, CW, CH]];
+    }
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    for (const [face, x, y, f] of faces) drawCard(g, oriented(face), x, y, CW, CH, s.fit, f);
+    const r = s.round ? mm2px(RADIUS_MM) : 0;
+    if (r) {   // köşeleri yuvarla (dışarısı saydam → sayfada beyaz)
+      g.globalCompositeOperation = "destination-in";
+      g.beginPath(); cuts.forEach(([x, y, w, h]) => rrect(g, x, y, w, h, r)); g.fill();
+      g.globalCompositeOperation = "source-over";
+    }
+    return { canvas: c, W, H, cuts, fold, r };
+  }
+
+  // ---------- yerleşim ----------
+  function candidates(paperMm, orient, uw, uh, gapPx) {
+    const s = mm2px(paperMm[0]), l = mm2px(paperMm[1]);
+    const pages = { portrait: [[s, l]], landscape: [[l, s]], auto: [[s, l], [l, s]] }[orient];
+    const out = [];
+    for (const rotate of [false, true]) {           // önce kartlar düz
+      for (const [W, H] of pages) {
+        const w = rotate ? uh : uw, h = rotate ? uw : uh;
+        const cols = Math.floor((W + gapPx) / (w + gapPx));
+        const rows = Math.floor((H + gapPx) / (h + gapPx));
+        out.push({ W, H, rotate, cols, rows });
+      }
+    }
+    return out;
+  }
+
+  function unitSize(mode, s, gapPx) {
+    const pg = s.fold ? 0 : gapPx;
+    if (mode === "side") return [2 * CW + pg, CH];
+    if (mode === "stack") return [CW, 2 * CH + pg];
+    return [CW, CH];
+  }
+
+  const maxCount = (s) => {
+    const gap = mm2px(s.gap), [uw, uh] = unitSize(s.mode, s, gap);
+    return Math.max(...candidates(s.paper.mm, s.orient, uw, uh, gap).map(c => c.cols * c.rows));
+  };
+
+  function computeLayout(s, uw, uh, count) {
+    const gap = mm2px(s.gap);
+    const c = candidates(s.paper.mm, s.orient, uw, uh, gap).find(c => c.cols * c.rows >= count);
+    if (!c) throw new Error(`Bu kağıda en fazla ${maxCount(s)} adet sığıyor, toplam ${count} adet seçili. Adetleri veya boşluğu azaltın.`);
+    const pw = c.rotate ? uh : uw, ph = c.rotate ? uw : uh;
+    const ratio = c.W / c.H;
+    let best = null;   // en derli toplu ızgara
+    for (let gc = 1; gc <= c.cols; gc++) for (let gr = 1; gr <= c.rows; gr++) {
+      if (gc * gr < count) continue;
+      const key = [gc * gr, Math.abs((gc * pw) / (gr * ph) - ratio)];
+      if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = { gc, gr, key };
+    }
+    const cols = best.gc, rows = best.gr;
+    const totalW = cols * pw + (cols - 1) * gap, totalH = rows * ph + (rows - 1) * gap;
+    return { ...c, pw, ph, uw, uh, gap, cols, x0: Math.floor((c.W - totalW) / 2), y0: Math.floor((c.H - totalH) / 2) };
+  }
+
+  // items: [{ unit, card }] sırayla yerleştirilir
+  // mirror: null | "V" (dikey eksende çevirme) | "H" (yatay eksende çevirme)
+  function drawPage(L, items, opt) {
+    const page = document.createElement("canvas");
+    page.width = L.W; page.height = L.H;
+    const g = page.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, L.W, L.H);
+    const slots = [];
+    items.forEach(({ unit, card }, i) => {
+      const r = Math.floor(i / L.cols), col = i % L.cols;
+      let x = L.x0 + col * (L.pw + L.gap), y = L.y0 + r * (L.ph + L.gap);
+      if (opt.mirror === "V") x = L.W - x - L.pw;
+      if (opt.mirror === "H") y = L.H - y - L.ph;
+      slots.push({ x, y, w: L.pw, h: L.ph, card, idx: i });
+      g.save();
+      g.translate(x, y);
+      if (L.rotate) { g.translate(0, L.uw); g.rotate(-Math.PI / 2); }      // saat yönünün tersine 90°
+      if (opt.flip180) { g.translate(L.uw, L.uh); g.rotate(Math.PI); }
+      g.drawImage(unit.canvas, 0, 0);
+      if (opt.cut) {
+        g.strokeStyle = "rgb(170,170,170)"; g.lineWidth = 1;
+        g.beginPath();
+        unit.cuts.forEach(([cx, cy, cw, ch]) => rrect(g, cx - 0.5, cy - 0.5, cw + 1, ch + 1, unit.r ? unit.r + 0.5 : 0));
+        g.stroke();
+        if (unit.fold) {
+          g.setLineDash([mm2px(1.5), mm2px(1)]); g.strokeStyle = "rgb(150,150,150)";
+          g.beginPath(); g.moveTo(unit.fold[0], unit.fold[1]); g.lineTo(unit.fold[2], unit.fold[3]); g.stroke();
+          g.setLineDash([]);
+        }
+      }
+      g.restore();
+    });
+    if (opt.mid) {   // aralardan ve dış kenarlardan sayfa kenarına kadar koyu çizgi
+      g.fillStyle = "rgb(40,40,40)";
+      const n = items.length, lw = 2, usedRows = Math.ceil(n / L.cols), half = Math.floor(L.gap / 2), gap = L.gap;
+      const clamp = (v, max) => Math.min(Math.max(v, lw / 2), max - lw / 2);
+      const usedCols = Math.min(n, L.cols);
+      for (let k = 0; k <= usedCols; k++) {
+        const mx = clamp(L.x0 + k * (L.pw + gap) - gap + half, L.W);
+        g.fillRect(mx - lw / 2, 0, lw, L.H);
+      }
+      for (let k = 0; k <= usedRows; k++) {
+        const my = clamp(L.y0 + k * (L.ph + gap) - gap + half, L.H);
+        g.fillRect(0, my - lw / 2, L.W, lw);
+      }
+    }
+    return { page, slots };
+  }
+
+  function buildSheets(s) {
+    const gap = mm2px(s.gap);
+    syncOrder();
+    if (s.mode !== "single") {
+      const missing = cards.findIndex(c => c.copies > 0 && !c.back);
+      if (missing >= 0) throw new Error(`${missing + 1}. kartın arka yüzü eksik. Kart listesinden arka yüzü ekleyin ya da “Yalnız ön yüz”ü seçin.`);
+    }
+    const total = order.length;
+    if (!total) throw new Error("Tüm kartların adedi 0.");
+    const [uw, uh] = unitSize(s.mode, s, gap);
+    const L = computeLayout(s, uw, uh, total);
+    const expand = (kind) => {
+      const units = new Map();
+      return order.map(card => {
+        if (!units.has(card)) units.set(card, buildUnit(kind, s, gap, card));
+        return { unit: units.get(card), card };
+      });
+    };
+    if (s.mode === "duplex") {
+      // Sayfa dikey eksende mi yoksa yatay eksende mi çevriliyor?
+      const portrait = L.W <= L.H;
+      const vFlip = (s.edge === "long") === portrait;
+      // Arka yüzün doğru okunması için: dikey eksende çevirmede döndürülmüş kart 180° ters,
+      // yatay eksende çevirmede düz kart 180° ters basılmalı.
+      const flip180 = vFlip ? L.rotate : !L.rotate;
+      return [
+        drawPage(L, expand("front"), { cut: s.cut, mid: s.mid }),
+        drawPage(L, expand("back"), { mirror: vFlip ? "V" : "H", flip180 }),
+      ];
+    }
+    return [drawPage(L, expand(s.mode === "single" ? "front" : s.mode), { cut: s.cut, mid: s.mid })];
+  }
+
+  // ---------- durum ----------
+  const state = () => {
+    const mode = $("mode").value;
+    return {
+      mode,
+      fold: (mode === "stack" || mode === "side") && $("fold").checked,
+      edge: document.querySelector("input[name=edge]:checked").value,
+      paper: PAPERS[+paperSel.value],
+      orient: document.querySelector("input[name=orient]:checked").value,
+      gap: parseFloat(String($("gap").value).replace(",", ".")),
+      fit: $("fit").value,
+      round: $("round").checked,
+      cut: $("cutLines").checked,
+      mid: $("midLines").checked,
+    };
+  };
+
+  function setButtons(on) { ["dlPdf", "dlJpg", "dlPng"].forEach(id => $(id).disabled = !on); }
+  function showMsg(text, isErr) {
+    $("pages").style.display = "none";
+    const m = $("msg"); m.style.display = ""; m.textContent = text; m.className = isErr ? "error" : "";
+  }
+
+  // ---------- kart listesi ----------
+  function thumb(face) {
+    const c = document.createElement("canvas");
+    c.width = 192; c.height = Math.round(192 * CARD_MM[1] / CARD_MM[0]);
+    drawCard(c.getContext("2d"), oriented(face), 0, 0, c.width, c.height, $("fit").value, false);
+    return c;
+  }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function iconBtn(sym, title, fn, del) {
+    const b = el("button", "ibtn" + (del ? " del" : ""), sym);
+    b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+    b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+    return b;
+  }
+  function changed() { renderList(); refresh(); }
+
+  let pickTarget = null;   // tek görsel seçilecek kart/yüz
+  function pickFor(card, side) { pickTarget = { card, side }; $("fileOne").click(); }
+
+  function faceBox(card, side, idx) {
+    const face = card[side];
+    const box = el("div", "face");
+    if (face) {
+      const t = thumb(face); t.title = face.name;
+      box.appendChild(t);
+      const tools = el("div", "tools");
+      tools.appendChild(iconBtn("↻", "90° döndür", () => { face.rot = (face.rot + 90) % 360; changed(); }));
+      if (side === "back") tools.appendChild(iconBtn("×", "Arka yüzü kaldır", () => { card.back = null; changed(); }, true));
+      box.appendChild(tools);
+    } else {
+      const e = el("div", "empty", side === "back" ? "Arka yüz: tıklayın ya da sürükleyin" : "Ön yüz seçin");
+      e.addEventListener("click", () => pickFor(card, side));
+      box.appendChild(e);
+    }
+    box.appendChild(el("div", null, side === "front" ? "Ön yüz" : "Arka yüz"));
+    // bu yüze doğrudan bırakma
+    box.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); box.classList.add("over"); document.body.classList.remove("dragging"); });
+    box.addEventListener("dragleave", () => box.classList.remove("over"));
+    box.addEventListener("drop", async (e) => {
+      e.preventDefault(); e.stopPropagation(); box.classList.remove("over"); endDrag();
+      const files = await dropFiles(readDrop(e.dataTransfer));
+      if (!files.length) return;
+      const s = await loadFace(files[0]);
+      if (s) { card[side] = s; setDropMsg(""); changed(); }
+      else setDropMsg(`“${files[0].name}” açılamadı. JPG veya PNG kullanın.`);
+    });
+    return box;
+  }
+
+  function renderList() {
+    const list = $("cards");
+    list.innerHTML = "";
+    const pair = isPairMode();
+    cards.forEach((card, i) => {
+      const div = el("div", "card" + (pair && !card.back ? " err" : ""));
+      const top = el("div", "card-top");
+      top.appendChild(el("b", null, `${i + 1}. kart`));
+      const lab = el("label", null, "Adet");
+      const inp = el("input"); inp.type = "number"; inp.min = 0; inp.max = 60; inp.value = card.copies;
+      inp.addEventListener("input", () => { const v = parseInt(inp.value, 10); if (v >= 0) { card.copies = v; refresh(); } });
+      lab.appendChild(inp); top.appendChild(lab);
+      top.appendChild(iconBtn("×", "Kartı sil", () => { cards.splice(cards.indexOf(card), 1); changed(); }, true));
+      div.appendChild(top);
+
+      const faces = el("div", "faces");
+      faces.appendChild(faceBox(card, "front", i));
+      if (pair) faces.appendChild(faceBox(card, "back", i));
+      div.appendChild(faces);
+
+      if (pair) {
+        const acts = el("div", "card-actions");
+        if (card.back) {
+          const sw = el("button", "link", "⇄ Ön / arka değiştir");
+          sw.onclick = () => { [card.front, card.back] = [card.back, card.front]; changed(); };
+          acts.appendChild(sw);
+        }
+        const next = cards[i + 1];
+        if (!card.back && next && !next.back) {
+          const m = el("button", "link", "⇩ Sonraki kartı bunun arka yüzü yap");
+          m.onclick = () => { card.back = next.front; cards.splice(i + 1, 1); changed(); };
+          acts.appendChild(m);
+        }
+        if (acts.children.length) div.appendChild(acts);
+      }
+      list.appendChild(div);
+    });
+    $("addNote").textContent = !cards.length ? "" : pair
+      ? "Ön + arka yerleşimlerinde yeni görseller önce arka yüzü eksik kartlara eklenir (sırayla: ön, arka, ön, arka…)."
+      : "Her görsel ayrı bir kart. Kartlara farklı adetler verebilirsiniz.";
+    $("fillBtn").disabled = !cards.length;
+  }
+
+  // ---------- önizleme ----------
+  function refresh() {
+    const s = state();
+    const pair = s.mode === "stack" || s.mode === "side";
+    $("foldWrap").style.display = pair ? "" : "none";
+    $("edgeWrap").style.display = s.mode === "duplex" ? "" : "none";
+    $("modeNote").textContent = MODE_NOTES[s.mode];
+    if (!(s.gap >= 0)) return;
+    const max = maxCount(s), total = cards.reduce((a, c) => a + c.copies, 0);
+    $("totalInfo").textContent = `Toplam ${total} adet • bu kağıda en fazla ${max}`;
+    sheets = []; setButtons(false);
+    if (!cards.length) { showMsg("Önizleme için görsel ekleyin ya da buraya sürükleyin"); return; }
+    try {
+      sheets = buildSheets(s);
+    } catch (e) {
+      sheets = []; showMsg(e.message, true); return;
+    }
+    const box = $("pages");
+    box.innerHTML = "";
+    box.className = sheets.length > 1 ? "two" : "";
+    const labels = sheets.length > 1 ? ["1. sayfa: ön yüzler", "2. sayfa: arka yüzler"] : [""];
+    sheets.forEach(({ page, slots }, i) => {
+      const fig = el("figure");
+      const wrap = el("div", "sheet");
+      const pv = el("canvas");
+      const scale = Math.min(1, (sheets.length > 1 ? 700 : 900) / Math.max(page.width, page.height));
+      pv.width = Math.round(page.width * scale); pv.height = Math.round(page.height * scale);
+      const pg = pv.getContext("2d"); pg.imageSmoothingQuality = "high";
+      pg.drawImage(page, 0, 0, pv.width, pv.height);
+      wrap.appendChild(pv);
+      if (i === 0) {   // her kartın üzerinde silme düğmesi; kartlar sürüklenerek yer değiştirir
+        slots.forEach(({ x, y, w, h, card, idx }) => {
+          const sl = el("div", "slot" + (slots.length > 1 ? " movable" : ""));
+          sl.dataset.idx = idx;
+          if (slots.length > 1) {
+            sl.title = "Sürükleyip başka bir kartın üzerine bırakarak yer değiştirin";
+            sl.addEventListener("pointerdown", (e) => startSlotDrag(e, sl, pv, page, { x, y, w, h }));
+          }
+          Object.assign(sl.style, {
+            left: (x / page.width * 100) + "%", top: (y / page.height * 100) + "%",
+            width: (w / page.width * 100) + "%", height: (h / page.height * 100) + "%",
+          });
+          sl.appendChild(iconBtn("×", "Bunu kaldır", () => {
+            order.splice(idx, 1);
+            card.copies--;
+            if (card.copies <= 0) cards.splice(cards.indexOf(card), 1);
+            changed();
+          }, true));
+          wrap.appendChild(sl);
+        });
+      }
+      fig.appendChild(wrap);
+      const cap = [labels[i], i === 0 && slots.length > 1 ? "Kartları sürükleyerek yer değiştirebilirsiniz" : ""].filter(Boolean).join(" • ");
+      if (cap) fig.appendChild(el("figcaption", null, cap));
+      box.appendChild(fig);
+    });
+    box.style.display = "flex"; $("msg").style.display = "none";
+    setButtons(true);
+  }
+
+  // ---------- önizlemede kartları sürükleyerek yer değiştirme ----------
+  function startSlotDrag(e, sl, pv, page, r) {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY;
+    let ghost = null, target = null, offX = 0, offY = 0;
+    const from = +sl.dataset.idx;
+    const setTarget = (t) => {
+      if (t === target) return;
+      if (target) target.classList.remove("droptgt");
+      target = t;
+      if (target) target.classList.add("droptgt");
+    };
+    const move = (ev) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;   // tıklama ile sürüklemeyi ayır
+        const rect = sl.getBoundingClientRect();
+        offX = sx - rect.left; offY = sy - rect.top;
+        ghost = document.createElement("canvas");
+        ghost.className = "ghost";
+        const k = pv.width / page.width;
+        ghost.width = Math.max(1, Math.round(r.w * k)); ghost.height = Math.max(1, Math.round(r.h * k));
+        ghost.getContext("2d").drawImage(pv, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, ghost.width, ghost.height);
+        ghost.style.width = rect.width + "px"; ghost.style.height = rect.height + "px";
+        document.body.appendChild(ghost);
+        document.body.classList.add("slotdrag");
+        sl.classList.add("dragsrc");
+      }
+      ghost.style.left = (ev.clientX - offX) + "px"; ghost.style.top = (ev.clientY - offY) + "px";
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      const t = under && under.closest(".slot");
+      setTarget(t && t !== sl && t.parentElement === sl.parentElement ? t : null);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("slotdrag");
+      sl.classList.remove("dragsrc");
+      if (ghost) ghost.remove();
+      if (target) {
+        const to = +target.dataset.idx;
+        [order[from], order[to]] = [order[to], order[from]];
+        target.classList.remove("droptgt");
+        refresh();
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  // ---------- görsel ekleme ----------
+  // türü boş gelen dosyaları da deneriz (bazı sistemler türü bildirmez)
+  const isImage = (f) => !f.type || f.type.startsWith("image/") || /\.(jpe?g|jfif|png|webp|gif|bmp|avif|heic|heif|tiff?)$/i.test(f.name);
+  function setDropMsg(t) { $("dropMsg").textContent = t; }
+
+  // Bırakılan veriyi olay sırasında (eşzamanlı) oku; sonra dataTransfer boşalır.
+  function readDrop(dt) {
+    const files = [];
+    if (!dt) return { files, url: "" };
+    if (dt.items && dt.items.length) {
+      for (const it of dt.items) if (it.kind === "file") { const f = it.getAsFile(); if (f) files.push(f); }
+    }
+    if (!files.length && dt.files) files.push(...dt.files);
+    let url = "";
+    if (!files.length) {   // başka bir web sayfasından sürüklenen resim
+      url = (dt.getData("text/uri-list") || "").split(/\r?\n/).find(l => l && !l.startsWith("#")) || "";
+      if (!url) { const m = /<img[^>]+src=["']([^"']+)["']/i.exec(dt.getData("text/html") || ""); if (m) url = m[1].replace(/&amp;/g, "&"); }
+      if (!url) url = (dt.getData("text/plain") || "").trim();
+      if (!/^(https?:|data:image\/|blob:)/i.test(url)) url = "";
+    }
+    return { files, url };
+  }
+  async function dropFiles({ files, url }) {
+    if (files.length) {
+      const ok = files.filter(isImage);
+      if (!ok.length) setDropMsg("Bırakılan dosya görsel değil.");
+      return ok;
+    }
+    if (url) {
+      try {
+        const r = await fetch(url);
+        const b = await r.blob();
+        if (b.type.startsWith("image/")) return [new File([b], "web-gorseli." + (b.type.split("/")[1] || "jpg"), { type: b.type })];
+      } catch {}
+      setDropMsg("Görsel web sayfasından alınamadı. Önce bilgisayara kaydedip dosyayı sürükleyin.");
+      return [];
+    }
+    setDropMsg("Bırakılan şeyde görsel bulunamadı. Görsel dosyasını sürükleyin.");
+    return [];
+  }
+
+  async function loadFace(f) {
+    let bmp = null;
+    try {
+      // createImageBitmap EXIF yönünü dikkate alır
+      bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+    } catch {
+      bmp = await new Promise((res, rej) => {
+        const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(f);
+      }).catch(() => null);
+    }
+    if (!bmp) return null;
+    // Kartlar yatay; dikey çekilmiş bir fotoğrafı otomatik olarak yatay çevir
+    return { bmp, name: f.name, rot: bmp.height > bmp.width ? 270 : 0 };
+  }
+
+  async function addFiles(fileList) {
+    const files = [...fileList].filter(isImage);
+    if (!files.length) return;
+    const faces = await Promise.all(files.map(loadFace));
+    const bad = files.filter((f, i) => !faces[i]).map(f => f.name);
+    const pair = isPairMode();
+    for (const face of faces) {
+      if (!face) continue;
+      if (pair) { const open = cards.find(c => !c.back); if (open) { open.back = face; continue; } }
+      cards.push({ front: face, back: null, copies: 1 });
+    }
+    changed();
+    setDropMsg(bad.length ? `Açılamadı: ${bad.join(", ")}. JPG veya PNG kullanın (HEIC her tarayıcıda açılmaz).` : "");
+  }
+
+  $("fileAdd").addEventListener("change", (e) => { const f = [...e.target.files]; e.target.value = ""; addFiles(f); });
+  $("fileOne").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f || !pickTarget) return;
+    const s = await loadFace(f);
+    if (s) { pickTarget.card[pickTarget.side] = s; changed(); }
+    pickTarget = null;
+  });
+
+  // sayfanın herhangi bir yerine sürükle-bırak
+  let dragDepth = 0;
+  function endDrag() { dragDepth = 0; document.body.classList.remove("dragging"); }
+  // Tarayıcının dosyayı açmasını engellemek için her sürüklemeyi kabul ediyoruz
+  // (bazı tarayıcılar/uygulamalar sürükleme sırasında veri türünü bildirmez).
+  window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+  window.addEventListener("dragleave", () => { if (--dragDepth <= 0) endDrag(); });
+  window.addEventListener("dragover", (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; document.body.classList.add("dragging"); });
+  window.addEventListener("drop", async (e) => {
+    e.preventDefault(); endDrag();
+    const files = await dropFiles(readDrop(e.dataTransfer));
+    if (files.length) addFiles(files);
+  });
+
+  $("fillBtn").addEventListener("click", () => {
+    if (!cards.length) return;
+    const s = state(), max = maxCount(s);
+    const others = cards.slice(0, -1).reduce((a, c) => a + c.copies, 0);
+    cards[cards.length - 1].copies = Math.max(1, max - others);
+    changed();
+  });
+
+  ["paper", "fold", "gap", "round", "cutLines", "midLines"].forEach(id => {
+    $(id).addEventListener("input", refresh); $(id).addEventListener("change", refresh);
+  });
+  // Yerleşim değişince görseller kaybolmasın:
+  // ön+arka → yalnız ön: her arka yüz ayrı bir kart olur (aynı adetle, ön yüzünün hemen ardından)
+  // yalnız ön → ön+arka: arka yüzü olmayan ardışık kartlar sırayla eşlenir (1-2, 3-4, …)
+  let prevMode = $("mode").value;
+  function splitCards() {
+    const out = [];
+    for (const c of cards) {
+      out.push(c);
+      if (c.back) { out.push({ front: c.back, back: null, copies: c.copies }); c.back = null; }
+    }
+    cards = out;
+  }
+  function pairCards() {
+    const out = [];
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i], n = cards[i + 1];
+      if (!c.back && n && !n.back) { c.back = n.front; i++; }
+      out.push(c);
+    }
+    cards = out;
+  }
+  $("mode").addEventListener("change", () => {
+    const now = $("mode").value, wasPair = prevMode !== "single", isPair = now !== "single";
+    if (wasPair && !isPair) { splitCards(); order = []; }
+    else if (!wasPair && isPair) { pairCards(); order = []; }
+    prevMode = now;
+    changed();
+  });
+  $("fit").addEventListener("change", changed);
+  document.querySelectorAll("input[name=orient], input[name=edge]").forEach(r => r.addEventListener("change", refresh));
+
+  // ---------- indirme ----------
+  const toBlob = (canvas, type, q) => new Promise(r => canvas.toBlob(r, type, q));
+  function save(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  const fileBase = () => "kimlik_" + state().paper.id;
+  const pageSuffix = (i) => sheets.length > 1 ? (i === 0 ? "_1-on" : "_2-arka") : "";
+
+  // JPEG'in JFIF başlığına 300 DPI yaz
+  function setJpegDpi(bytes) {
+    if (bytes[2] === 0xFF && bytes[3] === 0xE0 &&
+        bytes[6] === 0x4A && bytes[7] === 0x46 && bytes[8] === 0x49 && bytes[9] === 0x46) {
+      bytes[13] = 1; bytes[14] = DPI >> 8; bytes[15] = DPI & 255; bytes[16] = DPI >> 8; bytes[17] = DPI & 255;
+    }
+    return bytes;
+  }
+
+  // PNG'ye pHYs (300 DPI) parçası ekle
+  function crc32(buf) {
+    let c, crc = 0xFFFFFFFF;
+    for (let n = 0; n < buf.length; n++) {
+      c = (crc ^ buf[n]) & 0xFF;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      crc = (crc >>> 8) ^ c;
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function setPngDpi(bytes) {
+    const ppm = Math.round(DPI / 0.0254);
+    const chunk = new Uint8Array(21);
+    const dv = new DataView(chunk.buffer);
+    dv.setUint32(0, 9);
+    chunk.set([0x70, 0x48, 0x59, 0x73], 4);           // "pHYs"
+    dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+    dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+    const out = new Uint8Array(bytes.length + 21);
+    out.set(bytes.subarray(0, 33), 0);                // imza + IHDR
+    out.set(chunk, 33);
+    out.set(bytes.subarray(33), 54);
+    return out;
+  }
+
+  // JPEG gömülü, sayfa boyutu gerçek ölçüde olan küçük (çok sayfalı) PDF yazıcı
+  // pages: [{ jpeg, w, h }]
+  function makePdf(pages) {
+    const enc = new TextEncoder();
+    const parts = [], offsets = [];
+    let len = 0;
+    const push = (p) => { const b = typeof p === "string" ? enc.encode(p) : p; parts.push(b); len += b.length; };
+    const n = pages.length, total = 2 + 3 * n;
+    const kids = pages.map((_, i) => `${3 + 3 * i} 0 R`).join(" ");
+
+    push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    offsets[1] = len; push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offsets[2] = len; push(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${n} >>\nendobj\n`);
+    pages.forEach((p, i) => {
+      const po = 3 + 3 * i, io = po + 1, co = po + 2;
+      const ptW = (p.w / DPI * 72).toFixed(2), ptH = (p.h / DPI * 72).toFixed(2);
+      const content = `q ${ptW} 0 0 ${ptH} 0 0 cm /Im0 Do Q`;
+      offsets[po] = len; push(`${po} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im0 ${io} 0 R >> >> /Contents ${co} 0 R >>\nendobj\n`);
+      offsets[io] = len; push(`${io} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`);
+      push(p.jpeg); push("\nendstream\nendobj\n");
+      offsets[co] = len; push(`${co} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+    });
+    const xref = len;
+    let x = `xref\n0 ${total + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= total; i++) x += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+    push(x + `trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
+  const jpegBytes = async (c) => new Uint8Array(await (await toBlob(c, "image/jpeg", 0.95)).arrayBuffer());
+
+  $("dlPdf").addEventListener("click", async () => {
+    if (!sheets.length) return;
+    const pages = [];
+    for (const { page } of sheets) pages.push({ jpeg: await jpegBytes(page), w: page.width, h: page.height });
+    save(makePdf(pages), fileBase() + ".pdf");
+  });
+  $("dlJpg").addEventListener("click", async () => {
+    for (let i = 0; i < sheets.length; i++) {
+      const b = setJpegDpi(await jpegBytes(sheets[i].page));
+      save(new Blob([b], { type: "image/jpeg" }), fileBase() + pageSuffix(i) + ".jpg");
+      await new Promise(r => setTimeout(r, 400));
+    }
+  });
+  $("dlPng").addEventListener("click", async () => {
+    for (let i = 0; i < sheets.length; i++) {
+      const b = setPngDpi(new Uint8Array(await (await toBlob(sheets[i].page, "image/png")).arrayBuffer()));
+      save(new Blob([b], { type: "image/png" }), fileBase() + pageSuffix(i) + ".png");
+      await new Promise(r => setTimeout(r, 400));
+    }
+  });
+
+  renderList();
+  refresh();
+})();
+</script>
+</body>
+</html>
